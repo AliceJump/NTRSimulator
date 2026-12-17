@@ -7,34 +7,11 @@ namespace NTRSimulator.GameServer.Handlers
     {
         public override void HandleDormInfo(CS_DormInfo request, Connection connection)
         {
-            connection.Send(new SC_DormInfo
-            {
-                Info = new NOMHELOJFLJ
-                {
-                    PIOFFPPPEPK =
-                    {
-                        [1025] = new IIAPLDFGPNF { OFOAKMGLEPL = 1025, PPMIBJEJABD = 1102501 },
-                        [1034] = new IIAPLDFGPNF { OFOAKMGLEPL = 1034, PPMIBJEJABD = 0 },
-                        [1039] = new IIAPLDFGPNF { OFOAKMGLEPL = 1039, PPMIBJEJABD = 1103901 },
-                        [1042] = new IIAPLDFGPNF { OFOAKMGLEPL = 1042, PPMIBJEJABD = 1104201 },
-                        [1045] = new IIAPLDFGPNF { OFOAKMGLEPL = 1045, PPMIBJEJABD = 0 },
-                        [1047] = new IIAPLDFGPNF { OFOAKMGLEPL = 1047, PPMIBJEJABD = 1104701 },
-                        [1048] = new IIAPLDFGPNF { OFOAKMGLEPL = 1048, PPMIBJEJABD = 1104801 },
-                        [1052] = new IIAPLDFGPNF { OFOAKMGLEPL = 1052, PPMIBJEJABD = 1105203 },
-                        [1054] = new IIAPLDFGPNF { OFOAKMGLEPL = 1054, PPMIBJEJABD = 1105401 },
-                        [1056] = new IIAPLDFGPNF { OFOAKMGLEPL = 1056, PPMIBJEJABD = 1105601 },
-                    },
-                    KBCJNGDOGKJ = 1032,
-                },
-                GDJOKNOBNBM =
-                {
-                    [1103901] = 273,
-                    [1104201] = 273,
-                    [1104801] = 273,
-                    [1105203] = 545,
-                    [1105401] = 273,
-                },
-            });
+            // Upstream hardcodes a fully furnished dorm with character skin ids captured from an
+            // old account; those asset bundles are missing from current client catalogs and crash
+            // the 3D dorm lobby (InvalidKeyException + null-texture NRE storm). A fresh account
+            // legitimately has an empty dorm, so send that instead.
+            connection.Send(new SC_DormInfo { });
         }
 
         public override void HandleGetDormFormationInfo(CS_GetDormFormationInfo request, Connection connection)

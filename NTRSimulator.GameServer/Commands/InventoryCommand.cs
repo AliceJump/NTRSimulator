@@ -1,4 +1,5 @@
 using NTRSimulator.Command;
+using NTRSimulator.Common.Networking;
 using NTRSimulator.Common.Proto;
 using NTRSimulator.Common.Table;
 using NTRSimulator.Database.Entities;
@@ -7,8 +8,8 @@ using NTRSimulator.GameServer.Services;
 
 namespace NTRSimulator.GameServer.Commands;
 
-[Command("inventory", "Manage player inventory", "inventory addall [type]", CommandSource.Client)]
-public sealed class InventoryCommand(IInventoryService inventoryService, ITableService tableService) : ICommand
+[Command("inventory", "Manage player inventory", "inventory addall [type]", CommandSource.All)]
+public sealed class InventoryCommand(IInventoryService inventoryService, ITableService tableService, ConnectionManager connectionManager) : ICommand
 {
     private const int ItemsPerResponse = 7000;
 
@@ -51,13 +52,37 @@ public sealed class InventoryCommand(IInventoryService inventoryService, ITableS
 
     public void Execute(CommandContext ctx)
     {
-        if (ctx.Connection?.Account is null)
+        var connection = ctx.Connection;
+        if (connection is null)
+        {
+            // Console dispatch: push updates to the (single) online player's connection.
+            var online = connectionManager.Connections
+                .Where(c => c.Account is not null)
+                .ToList();
+
+            if (online.Count == 0)
+            {
+                ctx.Reply("No player is online. Log in to the game first, then run this command again.");
+                return;
+            }
+
+            if (online.Count > 1)
+            {
+                ctx.Reply("Multiple players are online. Use /inventory addall in game chat instead.");
+                return;
+            }
+
+            connection = online[0];
+            ctx.Reply($"Console has no game connection; using the only online player, uid {connection.Account!.Uid}.");
+        }
+
+        if (connection.Account is null)
         {
             ctx.Reply("You must be logged in to use this command.");
             return;
         }
 
-        uint accountUid = ctx.Connection.Account.Uid;
+        uint accountUid = connection.Account.Uid;
 
         if (!AddAll && !ctx.RawArgs.ContainsKey("addall"))
         {
@@ -80,12 +105,12 @@ public sealed class InventoryCommand(IInventoryService inventoryService, ITableS
 
         if (requestedType is null)
         {
-            AddAllTypes(accountUid, ctx);
+            AddAllTypes(accountUid, ctx, connection);
             ctx.Reply("Added all inventory types.");
         }
         else
         {
-            AddSingleType(accountUid, inventoryType!.Value, ctx);
+            AddSingleType(accountUid, inventoryType!.Value, ctx, connection);
         }
     }
 
@@ -110,7 +135,7 @@ public sealed class InventoryCommand(IInventoryService inventoryService, ITableS
         return null;
     }
 
-    private void AddAllTypes(uint accountUid, CommandContext ctx)
+    private void AddAllTypes(uint accountUid, CommandContext ctx, Connection connection)
     {
         InventoryType[] types = Enum.GetValues<InventoryType>();
 
@@ -120,13 +145,13 @@ public sealed class InventoryCommand(IInventoryService inventoryService, ITableS
             ctx.Reply($"Added all {type.ToString().ToLowerInvariant()} entries.");
         }
 
-        SendInventoryResponses(ctx, types);
+        SendInventoryResponses(ctx, connection, types);
     }
 
-    private void AddSingleType(uint accountUid, InventoryType type, CommandContext ctx)
+    private void AddSingleType(uint accountUid, InventoryType type, CommandContext ctx, Connection connection)
     {
         AddInventoryType(accountUid, type);
-        SendInventoryResponses(ctx, [type]);
+        SendInventoryResponses(ctx, connection, [type]);
 
         ctx.Reply($"Added all {type.ToString().ToLowerInvariant()} entries.");
     }
@@ -172,12 +197,13 @@ public sealed class InventoryCommand(IInventoryService inventoryService, ITableS
 
     private void SendInventoryResponses(
         CommandContext ctx,
+        Connection connection,
         IEnumerable<InventoryType> types)
     {
-        if (ctx.Connection?.Account is null)
+        if (connection.Account is null)
             return;
 
-        uint accountUid = ctx.Connection.Account.Uid;
+        uint accountUid = connection.Account.Uid;
 
         bool sendIndex = false;
 
@@ -186,21 +212,21 @@ public sealed class InventoryCommand(IInventoryService inventoryService, ITableS
             switch (type)
             {
                 case InventoryType.Gun:
-                    ctx.Connection.SendAutoEncrypted(CreateGunResponse(accountUid));
-                    ctx.Connection.SendAutoEncrypted(CreateGunAchievementCountSection(accountUid));
+                    connection.SendAutoEncrypted(CreateGunResponse(accountUid));
+                    connection.SendAutoEncrypted(CreateGunAchievementCountSection(accountUid));
                     ctx.Reply("Guns successfully updated!");
                     break;
                 case InventoryType.Weapon:
-                    ctx.Connection.SendAutoEncrypted(CreateWeaponResponse(accountUid));
+                    connection.SendAutoEncrypted(CreateWeaponResponse(accountUid));
                     ctx.Reply("Weapons successfully updated!");
                     break;
                 case InventoryType.WeaponMod:
-                    ctx.Connection.SendAutoEncrypted(CreateWeaponModResponse(accountUid));
+                    connection.SendAutoEncrypted(CreateWeaponModResponse(accountUid));
                     ctx.Reply("Weapon mods successfully updated!");
                     sendIndex = true;
                     break;
                 case InventoryType.WeaponSkin:
-                    ctx.Connection.SendAutoEncrypted(CreateWeaponSkinResponse(accountUid));
+                    connection.SendAutoEncrypted(CreateWeaponSkinResponse(accountUid));
                     ctx.Reply("Weapon skins successfully updated!");
                     sendIndex = true;
                     break;
@@ -212,7 +238,7 @@ public sealed class InventoryCommand(IInventoryService inventoryService, ITableS
                     break;
                 case InventoryType.Item:
                     foreach (SC_Items response in CreateItemResponses(accountUid))
-                        ctx.Connection.SendAutoEncrypted(response);
+                        connection.SendAutoEncrypted(response);
                     ctx.Reply("Items successfully updated!");
                     sendIndex = true;
                     break;
@@ -238,7 +264,7 @@ public sealed class InventoryCommand(IInventoryService inventoryService, ITableS
             InventoryType.WeaponModSkin,
             InventoryType.Item,
         ];
-        ctx.Connection.SendAutoEncrypted(CreateIndexResponse(accountUid, indexTypes));
+        connection.SendAutoEncrypted(CreateIndexResponse(accountUid, indexTypes));
         ctx.Reply("Index successfully updated!");
     }
 

@@ -8,7 +8,15 @@ namespace NTRSimulator.GameServer.Handlers
     {
         public override void HandleBackgroundInfo(CS_BackgroundInfo request, Connection connection)
         {
-            connection.Send(new SC_BackgroundInfo { Background = 3056 });
+            // Upstream hardcodes background 3056 (a Springfield-skin event background), which is
+            // missing from many clients' addressable catalogs and crashes the dorm lobby with an
+            // InvalidKeyException + null-texture NRE storm. 1001 is the core default 3D lobby
+            // background ("Img_CommandCenterBgPic_3D_1") and always resolves.
+            uint backgroundId = 1001;
+            var stored = connection.Account?.BackgroundId;
+            if (stored > 0)
+                backgroundId = stored.Value;
+            connection.Send(new SC_BackgroundInfo { Background = backgroundId });
         }
 
         public override void HandleBackgroundChange(CS_BackgroundChange request, Connection connection)

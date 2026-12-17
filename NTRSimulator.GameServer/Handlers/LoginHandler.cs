@@ -18,23 +18,28 @@ namespace NTRSimulator.GameServer.Handlers
         ITableService tableService
         ) : LoginHandlerBase
     {
+        private const int LocalAccountLevel = 60;
+
         public override void HandleLogin(CS_Login req, Connection connection)
         {
             var session = PlayerSessionManager.Instance.GetSession(req.Token);
-            if (session == null)
+            AccountEntity? account = session is null
+                ? GetOrCreateLocalAccount(req)
+                : accountService.GetByUid(session.Uid);
+
+            if (account == null)
             {
-                Log.Warning("Invalid or expired token during login.");
+                Log.Warning("Unable to resolve local account during login.");
                 return;
+            }
+
+            if (session is null)
+            {
+                Log.Warning("Invalid or expired token during login; using local account {Uid}.", account.Uid);
+                session = new PlayerSession(account.Uid, req.Token, DateTime.UtcNow);
             }
 
             connection.Session = session;
-
-            var account = accountService.GetByUid(session.Uid);
-            if (account == null)
-            {
-                Log.Warning("Account not found for uid {Uid}.", session.Uid);
-                return;
-            }
 
             connection.Account = account;
 
@@ -902,6 +907,8 @@ namespace NTRSimulator.GameServer.Handlers
 
             connection.Send(scRecordStatisticUpdate);
 
+            ApplyLocalAccountProfile(endgame_acc_scLogin, account);
+
             //01 00 00 6A 09 
             connection.SendAutoEncrypted<IMessage>(
                 scActivityBackDailyRefresh,
@@ -963,5 +970,43 @@ namespace NTRSimulator.GameServer.Handlers
             };
             connection.Send(scMomentFetch);
         }
+
+        private static void ApplyLocalAccountProfile(SC_Login login, AccountEntity account)
+        {
+            if (login.User is null)
+            {
+                return;
+            }
+
+            login.User.Uid = account.Uid;
+            login.User.Name = $"Commander{account.Uid}";
+            login.User.Level = LocalAccountLevel;
+            login.User.BKIPIIMKNCF = 3;
+            login.User.JNLHINHBEIE = 4;
+            login.User.COGLOCMDFOH = false;
+            login.User.IDMOCOHNLDO = new User.Types.JMMLGEDCIGB
+            {
+                JBMNHBBGAHP = true,
+                OHPHNKCEGCM = 1162,
+                GPJEDMDBIIJ = 40,
+            };
+        }
+
+        private AccountEntity? GetOrCreateLocalAccount(CS_Login req)
+        {
+            string openId = string.IsNullOrWhiteSpace(req.OpenId) ? "default" : req.OpenId.Trim();
+            string localAccountKey = $"local:{openId}";
+
+            AccountEntity? account = accountService.GetByEmail(localAccountKey);
+            if (account is not null)
+            {
+                accountService.UpdateLastLogin(account, DateTime.UtcNow);
+                return account;
+            }
+
+            Log.Information("Creating local account for openid {OpenId}.", openId);
+            return accountService.CreateAccount(localAccountKey, string.Empty, isGuest: true, DateTime.UtcNow);
+        }
+
     }
 }

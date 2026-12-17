@@ -42,11 +42,19 @@ namespace NTRSimulator
 ");
                 Log.Information("Starting host...");
 
-                var builder = WebApplication.CreateBuilder(args);
+                var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+                {
+                    Args = args,
+                    ContentRootPath = AppContext.BaseDirectory,
+                });
 
                 builder.Host.UseSerilog((ctx, services, cfg) => cfg
                     .ReadFrom.Configuration(ctx.Configuration)
-                    .WriteTo.Console());
+                    .WriteTo.Console()
+                    .WriteTo.File(
+                        Path.Combine(AppContext.BaseDirectory, "logs", "server-.log"),
+                        rollingInterval: RollingInterval.Day,
+                        shared: true));
 
                 // Catch captive-dependency mistakes (scoped resolved from root) in dev.
                 builder.Host.UseDefaultServiceProvider((ctx, opt) =>

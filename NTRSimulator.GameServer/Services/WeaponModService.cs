@@ -60,9 +60,16 @@ namespace NTRSimulator.GameServer.Services
             return true;
         }
 
-        private static ulong nextUid;
-
-        private static ulong GenerateUid() => ++nextUid;
+        // Uid carries a global unique index and must stay valid across server restarts,
+        // so a random 64-bit id is used instead of a process-local counter. The top bit is
+        // cleared because the column is stored as bigint.
+        private static ulong GenerateUid()
+        {
+            Span<byte> bytes = stackalloc byte[8];
+            System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
+            ulong value = BitConverter.ToUInt64(bytes) & 0x7FFF_FFFF_FFFF_FFFF;
+            return value == 0 ? 1 : value;
+        }
     }
 
     public interface IWeaponModService : IGameService
