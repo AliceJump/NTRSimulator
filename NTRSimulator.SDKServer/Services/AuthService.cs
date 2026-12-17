@@ -2,6 +2,7 @@ using NTRSimulator.Common.Manager;
 using NTRSimulator.Database.Entities;
 using NTRSimulator.Database.Services;
 using NTRSimulator.SDKServer.Models;
+using Serilog;
 using System;
 using System.Security.Cryptography;
 using System.Text;
@@ -48,27 +49,40 @@ namespace NTRSimulator.SDKServer.Services
         public AutoLoginDto? AutoLogin(string accessToken)
         {
             var session = PlayerSessionManager.Instance.GetSession(accessToken);
-            if (session is null)
-                return null;
+            if (session is not null)
+            {
+                var live = accountService.GetByUid(session.Uid);
+                if (live is null)
+                    return null;
 
-            var account = accountService.GetByUid(session.Uid);
-            if (account is null)
-                return null;
+                accountService.UpdateLastLogin(live, DateTime.UtcNow);
+                return BuildLoginDto(live, accessToken);
+            }
 
-            accountService.UpdateLastLogin(account, DateTime.UtcNow);
-
-            return BuildLoginDto(account, accessToken);
+            // Sessions are in-memory and tokens are re-signed per process start, so any token
+            // carried over from the official server or a previous run lands here. Accept it and
+            // map it to a persistent local account so the client leaves its auto-login retry loop.
+            var account = GetOrCreateLocalAccount();
+            var freshToken = PlayerSessionManager.Instance.CreateSession(account.Uid, account.IsGuest);
+            return BuildLoginDto(account, freshToken);
         }
 
         public AccountInfoDto? GetAccountInfo(string accessToken)
         {
             var session = PlayerSessionManager.Instance.GetSession(accessToken);
-            if (session is null)
-                return null;
+            AccountEntity account;
+            if (session is not null)
+            {
+                var live = accountService.GetByUid(session.Uid);
+                if (live is null)
+                    return null;
 
-            var account = accountService.GetByUid(session.Uid);
-            if (account is null)
-                return null;
+                account = live;
+            }
+            else
+            {
+                account = GetOrCreateLocalAccount();
+            }
 
             return new AccountInfoDto
             {
@@ -97,6 +111,23 @@ namespace NTRSimulator.SDKServer.Services
         {
             var now = DateTime.UtcNow;
             return accountService.CreateAccount(email, HashPassword(password), isGuest, now);
+        }
+
+        private AccountEntity GetOrCreateLocalAccount()
+        {
+            // The official access token changes on every client launch, so the fallback account
+            // must be fixed to keep inventory and progress stable across logins.
+            const string localAccountKey = "local:default";
+
+            var account = accountService.GetByEmail(localAccountKey);
+            if (account is not null)
+            {
+                accountService.UpdateLastLogin(account, DateTime.UtcNow);
+                return account;
+            }
+
+            Log.Information("Creating local SDK account {AccountKey}.", localAccountKey);
+            return CreateAccount(localAccountKey, Guid.NewGuid().ToString(), isGuest: false);
         }
 
         private static AutoLoginDto BuildLoginDto(AccountEntity account, string accessToken)
