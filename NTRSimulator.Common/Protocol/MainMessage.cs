@@ -83,8 +83,7 @@ namespace NTRSimulator.Common.Protocol
 
             if (Header.IsEncrypted)
             {
-                byte[] encodedLength = Crypto.XorCrypt(target.Slice(MainMessageHeader.LengthOffset, 2).ToArray(), [Header.EncryptionByte, 0]);
-                encodedLength.CopyTo(target.Slice(MainMessageHeader.LengthOffset, 2));
+                target[MainMessageHeader.LengthOffset] ^= Header.EncryptionByte;
             }
 
             target[MainMessageHeader.EncryptionOffset] = Header.EncryptionByte;
@@ -124,10 +123,11 @@ namespace NTRSimulator.Common.Protocol
 
         public static ushort DecodeBodyLength(ReadOnlySpan<byte> headerBytes, byte encryptionFlag)
         {
-            byte[] lengthBytes = headerBytes.Slice(2, 2).ToArray();
+            Span<byte> lengthBytes = stackalloc byte[2];
+            headerBytes.Slice(LengthOffset, 2).CopyTo(lengthBytes);
             if (encryptionFlag > 0)
             {
-                lengthBytes = Crypto.XorCrypt(lengthBytes, [encryptionFlag, 0]);
+                lengthBytes[0] ^= encryptionFlag;
             }
 
             return BinaryPrimitives.ReadUInt16BigEndian(lengthBytes);

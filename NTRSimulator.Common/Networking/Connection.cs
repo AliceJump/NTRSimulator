@@ -140,18 +140,17 @@ namespace NTRSimulator.Common.Networking
         {
             ArgumentNullException.ThrowIfNull(messages);
 
-            //BasePacket[] basePackets = BuildBasePackets(messages);
-            //if (basePackets.Length == 0)
-            //{
-            //    return;
-            //}
+            BasePacket[] basePackets = BuildBasePackets(messages);
+            if (basePackets.Length == 0)
+            {
+                return;
+            }
 
-            //ushort resolvedSequenceId = basePackets.Length == 1 && DeferredMsgIds.Contains(basePackets[0].MsgId)
-            //    ? (ushort)0
-            //    : sequenceId;
+            ushort resolvedSequenceId = basePackets.Length == 1 && DeferredMsgIds.Contains(basePackets[0].MsgId)
+                ? (ushort)0
+                : sequenceId;
 
-            //Send(new MainMessage(resolvedSequenceId, encryptionByte, basePackets));
-            this.SendAutoEncrypted(messages);
+            Send(new MainMessage(resolvedSequenceId, encryptionByte, basePackets));
         }
 
         private void Send(params MainMessage[] messages)

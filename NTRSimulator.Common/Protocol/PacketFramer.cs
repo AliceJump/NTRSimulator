@@ -25,7 +25,9 @@ namespace NTRSimulator.Common.Protocol
                 return null;
             }
 
-            byte[] rawMessageBytes = headerBytes.Concat(bodyBytes).ToArray();
+            byte[] rawMessageBytes = GC.AllocateUninitializedArray<byte>(HeaderLength + messageLength);
+            Buffer.BlockCopy(headerBytes, 0, rawMessageBytes, 0, HeaderLength);
+            Buffer.BlockCopy(bodyBytes, 0, rawMessageBytes, HeaderLength, messageLength);
 
             MainMessage message = new(rawMessageBytes);
 

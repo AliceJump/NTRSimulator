@@ -14,11 +14,11 @@ namespace NTRSimulator.Common.Utils
 
         public const string ClientVersion = "4.0.5136.0.0";
 
-        public const string AbResourceVersion = "4.0.5136.13967.27078";
+        public const string AbResourceVersion = "4.0.5136.14530.28098";
 
         public const string GameClientVersion = "4.0.5136";
 
-        public const string StcVersion = "1152911";
+        public const string StcVersion = "1173855";
 
         public const string ResUrlCdn = "https://gf2-cn.cdn.sunborngame.com/game_resources";
 
@@ -26,7 +26,7 @@ namespace NTRSimulator.Common.Utils
 
         public static string StcTableZipUrl => $"{ResUrlCdn}/data/{StcVersion}/bk_stc_pb.zip";
 
-        public const string BinaryVersion = "4.0.5136.2988";
+        public const string BinaryVersion = "4.0.5136.3168";
 
         public const string MustUpdateVersionClient = "13407.25794";
 
